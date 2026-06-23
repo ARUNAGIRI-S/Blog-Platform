@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>User Profile | VibeScribe</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <!-- Navigation Bar -->
+  <nav class="navbar">
+    <div class="nav-container">
+      <!-- Managed by api.js -->
+    </div>
+  </nav>
+
+  <main class="dashboard-container">
+    
+    <!-- Profile Card Header -->
+    <div class="glass-panel profile-card mb-4" id="profile-details-card">
+      <div class="loader-container"><div class="spinner"></div></div>
+    </div>
+
+    <!-- User Posts List -->
+    <section>
+      <div class="section-header">
+        <h2>My Written Stories</h2>
+      </div>
+
+      <div class="table-wrapper">
+        <table class="glass-table">
+          <thead>
+            <tr>
+              <th>Title</th>
+              <th>Category</th>
+              <th>Views</th>
+              <th>Date Written</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="user-posts-tbody">
+            <tr>
+              <td colspan="5" class="no-data-msg">
+                <div class="spinner" style="margin: 0 auto;"></div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // Route Protection
+      if (!isAuthenticated()) {
+        window.location.href = '/login.html?unauthorized=true';
+        return;
+      }
+
+      renderNavbar();
+      loadProfileData();
+    });
+
+    async function loadProfileData() {
+      try {
+        const user = await getCurrentUser();
+        renderProfileHeader(user);
+        await loadUserPosts(user.id);
+      } catch (err) {
+        showToast('Error loading profile information.', 'error');
+      }
+    }
+
+    function renderProfileHeader(user) {
+      const cardEl = document.getElementById('profile-details-card');
+      const dateStr = new Date(user.createdAt).toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      });
+
+      cardEl.innerHTML = `
+        <div class="profile-avatar-section">
+          <div class="profile-large-avatar">${user.name.charAt(0).toUpperCase()}</div>
+          <span class="badge ${user.role === 'admin' ? 'badge-admin' : 'badge-user'}">${user.role}</span>
+        </div>
+        <div class="profile-meta">
+          <h2 class="profile-name">${user.name}</h2>
+          <div class="profile-email">
+            <i class="fa-regular fa-envelope mr-2"></i> ${user.email}
+          </div>
+          <div class="profile-email">
+            <i class="fa-regular fa-calendar mr-2"></i> Member since ${dateStr}
+          </div>
+          <div id="user-stats-summary" class="mt-4" style="font-size: 0.95rem; color: var(--text-secondary);">
+            <!-- Stats added during posts loading -->
+          </div>
+        </div>
+      `;
+    }
+
+    async function loadUserPosts(userId) {
+      const tbody = document.getElementById('user-posts-tbody');
+      
+      try {
+        const posts = await getPosts();
+        // Filter posts written by current user
+        const userPosts = posts.filter(post => post.author && post.author._id === userId);
+
+        if (!userPosts || userPosts.length === 0) {
+          tbody.innerHTML = `
+            <tr>
+              <td colspan="5" class="no-data-msg">
+                <i class="fa-solid fa-feather mr-2"></i>
+                <p>You haven't written any blog posts yet. <a href="/create-post.html" style="color:var(--color-indigo); font-weight:600; text-decoration:underline;">Write your first post!</a></p>
+              </td>
+            </tr>
+          `;
+          document.getElementById('user-stats-summary').innerHTML = `
+            <p><strong>Stories Published:</strong> 0</p>
+            <p><strong>Total Views Received:</strong> 0</p>
+          `;
+          return;
+        }
+
+        // Calculate combined views
+        const totalViews = userPosts.reduce((sum, p) => sum + (p.views || 0), 0);
+        document.getElementById('user-stats-summary').innerHTML = `
+          <p style="margin-bottom:5px;"><strong>Stories Published:</strong> ${userPosts.length}</p>
+          <p><strong>Total Views Received:</strong> ${totalViews.toLocaleString()}</p>
+        `;
+
+        tbody.innerHTML = userPosts.map(post => {
+          const dateStr = new Date(post.createdAt).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric'
+          });
+
+          return `
+            <tr>
+              <td>
+                <a href="/post.html?slug=${post.slug}" style="font-weight: 600; hover:color:var(--color-indigo);">${post.title}</a>
+              </td>
+              <td><span class="post-meta-category" style="font-size:0.75rem;">${post.category}</span></td>
+              <td>${post.views}</td>
+              <td>${dateStr}</td>
+              <td>
+                <button onclick="editProfilePost('${post._id}')" class="action-btn action-btn-edit" title="Edit Story"><i class="fa-solid fa-pen"></i></button>
+                <button onclick="deleteProfilePost('${post._id}')" class="action-btn action-btn-delete" title="Delete Story"><i class="fa-solid fa-trash"></i></button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+      } catch (err) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="5" class="no-data-msg">
+              <p>Failed to retrieve your stories feed.</p>
+            </td>
+          </tr>
+        `;
+      }
+    }
+
+    function editProfilePost(postId) {
+      window.location.href = `/edit-post.html?id=${postId}`;
+    }
+
+    async function deleteProfilePost(postId) {
+      if (!confirm('Are you sure you want to delete this story? This cannot be undone.')) return;
+      try {
+        await deletePost(postId);
+        showToast('Story deleted successfully.');
+        const user = getUser();
+        if (user) {
+          await loadUserPosts(user.id);
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+  </script>
+</body>
+</html>

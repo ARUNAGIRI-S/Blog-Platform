@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Write New Story | VibeScribe</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <!-- Navigation Bar -->
+  <nav class="navbar">
+    <div class="nav-container">
+      <!-- Managed by api.js -->
+    </div>
+  </nav>
+
+  <main class="editor-container">
+    <div class="glass-panel editor-panel">
+      
+      <h2 class="editor-title">
+        <i class="fa-solid fa-pen-nib mr-2"></i>
+        <span>Compose New Story</span>
+      </h2>
+
+      <form id="create-post-form" onsubmit="handleCreatePost(event)">
+        
+        <div class="form-group">
+          <label for="post-title" class="form-label">Story Title</label>
+          <input type="text" id="post-title" class="form-input" style="padding-left:1rem;" placeholder="Give your story a catchy title..." required>
+        </div>
+
+        <div class="editor-row">
+          <div class="form-group">
+            <label for="post-category" class="form-label">Category</label>
+            <select id="post-category" class="form-input" style="padding-left:1rem;" required>
+              <option value="Tech">Technology</option>
+              <option value="Design">Design</option>
+              <option value="Lifestyle">Lifestyle</option>
+              <option value="Business">Business</option>
+              <option value="General" selected>General</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="post-cover" class="form-label">Cover Image URL (Optional)</label>
+            <input type="url" id="post-cover" class="form-input" style="padding-left:1rem;" placeholder="https://unsplash.com/... (Image URL)">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="post-tags-input" class="form-label">Tags (Comma-separated)</label>
+          <input type="text" id="post-tags-input" class="form-input" style="padding-left:1rem;" placeholder="e.g. coding, javascript, tutorial">
+        </div>
+
+        <div class="form-group">
+          <label for="post-summary" class="form-label">Summary / Short Excerpt</label>
+          <input type="text" id="post-summary" class="form-input" style="padding-left:1rem;" placeholder="Write a brief description of what this story is about..." required maxlength="300">
+        </div>
+
+        <div class="form-group">
+          <label for="post-content" class="form-label">Story Body Content</label>
+          <textarea id="post-content" class="comment-textarea editor-textarea" placeholder="Start typing your story here... Add paragraphs. Prefix lines with '>' for blockquotes." required></textarea>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:1rem; margin-top:2rem;">
+          <button type="button" onclick="window.location.href='/index.html'" class="nav-btn nav-btn-outline">Cancel</button>
+          <button type="submit" class="nav-btn nav-btn-primary" id="publish-submit-button">Publish Story</button>
+        </div>
+
+      </form>
+
+    </div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // Route Protection
+      if (!isAuthenticated()) {
+        window.location.href = '/login.html?unauthorized=true';
+        return;
+      }
+
+      renderNavbar();
+    });
+
+    async function handleCreatePost(event) {
+      event.preventDefault();
+
+      const title = document.getElementById('post-title').value;
+      const category = document.getElementById('post-category').value;
+      const coverImage = document.getElementById('post-cover').value;
+      const tags = document.getElementById('post-tags-input').value;
+      const summary = document.getElementById('post-summary').value;
+      const content = document.getElementById('post-content').value;
+      const submitBtn = document.getElementById('publish-submit-button');
+
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i>Publishing...';
+
+      try {
+        const postData = {
+          title,
+          category,
+          coverImage,
+          tags,
+          summary,
+          content
+        };
+
+        const newPost = await createPost(postData);
+        showToast('Story published successfully!');
+
+        setTimeout(() => {
+          window.location.href = `/post.html?slug=${newPost.slug}`;
+        }, 1200);
+
+      } catch (err) {
+        showToast(err.message, 'error');
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = 'Publish Story';
+      }
+    }
+  </script>
+</body>
+</html>

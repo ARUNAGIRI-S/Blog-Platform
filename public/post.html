@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reading Post | VibeScribe</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <!-- Navigation Bar -->
+  <nav class="navbar">
+    <div class="nav-container">
+      <!-- Managed by api.js -->
+    </div>
+  </nav>
+
+  <main class="post-reader-container">
+    
+    <!-- Blog Post Header -->
+    <article class="post-header" id="post-header-details">
+      <!-- Managed dynamically -->
+      <div class="loader-container"><div class="spinner"></div></div>
+    </article>
+
+    <!-- Post Cover Image -->
+    <div class="post-cover-large" id="post-cover-img" style="display: none;"></div>
+
+    <!-- Post Body Content -->
+    <section class="post-body-content" id="post-body-text">
+      <!-- Managed dynamically -->
+    </section>
+
+    <!-- Post Tags -->
+    <div class="post-tags-container" id="post-tags">
+      <!-- Managed dynamically -->
+    </div>
+
+    <!-- Comments Section -->
+    <section class="comments-section">
+      <h3 class="comments-header">
+        <i class="fa-regular fa-comments mr-2"></i>
+        <span>Comments</span>
+      </h3>
+
+      <!-- Comment Submission Form -->
+      <div class="comment-form" id="comment-form-area">
+        <!-- Rendered based on authentication status -->
+      </div>
+
+      <!-- Comments Feed -->
+      <div class="comments-list" id="comments-container">
+        <!-- Managed dynamically -->
+        <div class="loader-container"><div class="spinner"></div></div>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    let currentPostId = null;
+    let currentPostObj = null;
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderNavbar();
+      loadPostAndComments();
+    });
+
+    const categoryCovers = {
+      'Tech': 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80',
+      'Design': 'https://images.unsplash.com/photo-1550684848-fac1c5b4e853?auto=format&fit=crop&w=800&q=80',
+      'Lifestyle': 'https://images.unsplash.com/photo-1501504905252-473c47e087f8?auto=format&fit=crop&w=800&q=80',
+      'Business': 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=800&q=80',
+      'General': 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=800&q=80'
+    };
+
+    function getCover(post) {
+      if (post.coverImage && post.coverImage.startsWith('http')) {
+        return post.coverImage;
+      }
+      return categoryCovers[post.category] || categoryCovers['General'];
+    }
+
+    async function loadPostAndComments() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const slug = urlParams.get('slug') || urlParams.get('id');
+
+      if (!slug) {
+        window.location.href = '/index.html';
+        return;
+      }
+
+      try {
+        // Fetch Post details
+        const post = await getPost(slug);
+        currentPostId = post._id;
+        currentPostObj = post;
+
+        // Set page Title
+        document.title = `${post.title} | VibeScribe`;
+
+        // Render header
+        renderPostHeader(post);
+
+        // Render Cover Image
+        const coverEl = document.getElementById('post-cover-img');
+        coverEl.style.backgroundImage = `url('${getCover(post)}')`;
+        coverEl.style.display = 'block';
+
+        // Render Body Text (replace linebreaks with HTML paragraphs for simple rendering, or support markdown if needed)
+        // Here we render paragraphs properly
+        const bodyEl = document.getElementById('post-body-text');
+        bodyEl.innerHTML = post.content.split('\n').map(p => {
+          if (p.trim().startsWith('>')) {
+            return `<blockquote>${p.trim().substring(1).trim()}</blockquote>`;
+          }
+          return p.trim() ? `<p>${p.trim()}</p>` : '';
+        }).join('');
+
+        // Render Tags
+        const tagsEl = document.getElementById('post-tags');
+        if (post.tags && post.tags.length > 0) {
+          tagsEl.innerHTML = post.tags.map(tag => `<span class="post-tag">#${tag}</span>`).join('');
+        } else {
+          tagsEl.style.display = 'none';
+        }
+
+        // Render Comment Form and Feed
+        renderCommentForm();
+        await loadComments();
+
+      } catch (err) {
+        console.error('Error loading post:', err);
+        document.getElementById('post-header-details').innerHTML = `
+          <div class="alert alert-danger">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+            <span>Failed to load post. It may have been deleted. <a href="/index.html" style="text-decoration: underline; font-weight:600;">Return Home</a></span>
+          </div>
+        `;
+        document.getElementById('comments-container').innerHTML = '';
+      }
+    }
+
+    function renderPostHeader(post) {
+      const user = getUser();
+      const headerEl = document.getElementById('post-header-details');
+      
+      const formattedDate = new Date(post.createdAt).toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      });
+
+      // Check author/admin privileges
+      let actionButtons = '';
+      if (user && (user.id === post.author._id || user.role === 'admin')) {
+        actionButtons = `
+          <div class="post-action-buttons">
+            <button onclick="editCurrentPost()" class="action-btn action-btn-edit" title="Edit Post"><i class="fa-solid fa-pen"></i></button>
+            <button onclick="deleteCurrentPost()" class="action-btn action-btn-delete" title="Delete Post"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        `;
+      }
+
+      headerEl.innerHTML = `
+        <div class="post-meta-top">
+          <span class="post-meta-category">${post.category}</span>
+          <span class="post-meta-date"><i class="fa-regular fa-calendar mr-2"></i>${formattedDate}</span>
+          <span class="post-meta-views"><i class="fa-regular fa-eye"></i> ${post.views} Views</span>
+        </div>
+        <h1 class="post-title-large">${post.title}</h1>
+        <div class="post-author-banner">
+          <div class="post-author-info">
+            <div class="post-author-avatar-large">${post.author ? post.author.name.charAt(0).toUpperCase() : 'U'}</div>
+            <div>
+              <div class="post-author-name">${post.author ? post.author.name : 'Unknown'}</div>
+              <div class="post-author-role">${post.author ? post.author.role : 'Member'}</div>
+            </div>
+          </div>
+          ${actionButtons}
+        </div>
+      `;
+    }
+
+    function renderCommentForm() {
+      const formArea = document.getElementById('comment-form-area');
+      if (isAuthenticated()) {
+        formArea.innerHTML = `
+          <div class="glass-card">
+            <div class="form-group">
+              <label for="comment-text-input" class="form-label">Leave a reply</label>
+              <textarea id="comment-text-input" class="comment-textarea" placeholder="What are your thoughts on this write-up?"></textarea>
+            </div>
+            <button onclick="submitNewComment()" class="nav-btn nav-btn-primary">Post Comment</button>
+          </div>
+        `;
+      } else {
+        formArea.innerHTML = `
+          <div class="login-prompt-panel">
+            <i class="fa-solid fa-lock mr-2"></i>
+            <span>You must be logged in to leave comments. <a href="/login.html" style="color: var(--color-indigo); font-weight:600; text-decoration:underline;">Log In</a> or <a href="/register.html" style="color: var(--color-purple); font-weight:600; text-decoration:underline;">Register</a></span>
+          </div>
+        `;
+      }
+    }
+
+    async function loadComments() {
+      const container = document.getElementById('comments-container');
+      try {
+        const comments = await getComments(currentPostId);
+        if (!comments || comments.length === 0) {
+          container.innerHTML = '<div class="no-data-msg"><p>No comments on this post yet. Be the first to share your thoughts!</p></div>';
+          return;
+        }
+
+        const user = getUser();
+        container.innerHTML = comments.map(comment => {
+          const dateStr = new Date(comment.createdAt).toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+          });
+
+          let deleteBtn = '';
+          if (user && (user.id === comment.author._id || user.role === 'admin')) {
+            deleteBtn = `
+              <button onclick="deletePostComment('${comment._id}')" class="comment-delete-btn" title="Delete Comment">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            `;
+          }
+
+          return `
+            <div class="comment-card">
+              <div class="comment-card-header">
+                <div class="commenter-info">
+                  <div class="commenter-avatar">${comment.author ? comment.author.name.charAt(0).toUpperCase() : 'U'}</div>
+                  <div>
+                    <span class="commenter-name">${comment.author ? comment.author.name : 'Unknown'}</span>
+                    <span class="badge ${comment.author && comment.author.role === 'admin' ? 'badge-admin' : 'badge-user'}" style="font-size:0.6rem; padding:0.1rem 0.4rem; margin-left:5px;">${comment.author ? comment.author.role : 'user'}</span>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; gap: 0.75rem;">
+                  <span class="comment-date">${dateStr}</span>
+                  ${deleteBtn}
+                </div>
+              </div>
+              <div class="comment-text">${comment.content}</div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        container.innerHTML = '<div class="no-data-msg"><p>Error retrieving comments feed.</p></div>';
+      }
+    }
+
+    async function submitNewComment() {
+      const textInput = document.getElementById('comment-text-input');
+      const content = textInput.value;
+
+      if (!content || !content.trim()) {
+        showToast('Please type a comment before posting!', 'error');
+        return;
+      }
+
+      try {
+        await createComment(currentPostId, content);
+        textInput.value = '';
+        showToast('Comment posted successfully!');
+        await loadComments();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function deletePostComment(commentId) {
+      if (!confirm('Are you sure you want to delete this comment?')) return;
+      try {
+        await deleteComment(commentId);
+        showToast('Comment deleted successfully.');
+        await loadComments();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function editCurrentPost() {
+      window.location.href = `/edit-post.html?id=${currentPostId}`;
+    }
+
+    async function deleteCurrentPost() {
+      if (!confirm('Are you sure you want to delete this blog post? All associated comments will also be permanently deleted.')) return;
+      try {
+        await deletePost(currentPostId);
+        showToast('Blog post deleted successfully.');
+        setTimeout(() => {
+          window.location.href = '/index.html';
+        }, 1000);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+  </script>
+</body>
+</html>

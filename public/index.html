@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="VibeScribe - A modern blogging platform with elegant glassmorphism and real-time interaction. Discover, write, and engage with professional content.">
+  <title>VibeScribe | Modern Blogging Platform</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <!-- Navigation Bar -->
+  <nav class="navbar">
+    <div class="nav-container">
+      <!-- Managed by api.js renderNavbar -->
+    </div>
+  </nav>
+
+  <!-- Hero Section -->
+  <header class="hero-section">
+    <h1 class="hero-title">Explore the World of <span>VibeScribe</span></h1>
+    <p class="hero-subtitle">Immerse yourself in deep insights, modern design patterns, and creative stories written by a professional developer community.</p>
+    
+    <!-- Search Bar -->
+    <div class="search-container">
+      <input type="text" id="search-input" class="search-input" placeholder="Search blog posts by title, summary, or content..." aria-label="Search posts">
+      <button class="search-btn" id="search-button" aria-label="Submit search">
+        <i class="fa-solid fa-magnifying-glass"></i>
+      </button>
+    </div>
+
+    <!-- Category Tabs -->
+    <div class="categories-container" id="categories-tabs">
+      <button class="category-tab active" data-category="All">All VibeScribes</button>
+      <button class="category-tab" data-category="Tech">Technology</button>
+      <button class="category-tab" data-category="Design">Design</button>
+      <button class="category-tab" data-category="Lifestyle">Lifestyle</button>
+      <button class="category-tab" data-category="Business">Business</button>
+      <button class="category-tab" data-category="General">General</button>
+    </div>
+  </header>
+
+  <main class="main-content">
+    
+    <!-- Trending Section -->
+    <section class="trending-section" id="trending-section">
+      <div class="section-header">
+        <h2>Trending Stories</h2>
+      </div>
+      <div class="trending-slider" id="trending-posts-container">
+        <!-- Managed dynamically -->
+        <div class="loader-container"><div class="spinner"></div></div>
+      </div>
+    </section>
+
+    <!-- Recent Section -->
+    <section class="recent-section">
+      <div class="section-header">
+        <h2>Recent Feeds</h2>
+      </div>
+      <div class="recent-grid" id="recent-posts-container">
+        <!-- Managed dynamically -->
+        <div class="loader-container"><div class="spinner"></div></div>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    // Initialize Navbar
+    document.addEventListener('DOMContentLoaded', () => {
+      renderNavbar();
+      loadHomeData();
+
+      // Set up Category Tab click events
+      const tabs = document.querySelectorAll('.category-tab');
+      tabs.forEach(tab => {
+        tab.addEventListener('click', (e) => {
+          tabs.forEach(t => t.classList.remove('active'));
+          e.target.classList.add('active');
+          const category = e.target.getAttribute('data-category');
+          filterPosts(category, document.getElementById('search-input').value);
+        });
+      });
+
+      // Set up Search input events
+      const searchBtn = document.getElementById('search-button');
+      const searchInput = document.getElementById('search-input');
+
+      searchBtn.addEventListener('click', () => {
+        const activeCategory = document.querySelector('.category-tab.active').getAttribute('data-category');
+        filterPosts(activeCategory, searchInput.value);
+      });
+
+      searchInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+          const activeCategory = document.querySelector('.category-tab.active').getAttribute('data-category');
+          filterPosts(activeCategory, searchInput.value);
+        }
+      });
+    });
+
+    // Dynamic Category themed photos fallback
+    const categoryCovers = {
+      'Tech': 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=600&q=80',
+      'Design': 'https://images.unsplash.com/photo-1550684848-fac1c5b4e853?auto=format&fit=crop&w=600&q=80',
+      'Lifestyle': 'https://images.unsplash.com/photo-1501504905252-473c47e087f8?auto=format&fit=crop&w=600&q=80',
+      'Business': 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=600&q=80',
+      'General': 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=600&q=80'
+    };
+
+    function getCover(post) {
+      if (post.coverImage && post.coverImage.startsWith('http')) {
+        return post.coverImage;
+      }
+      return categoryCovers[post.category] || categoryCovers['General'];
+    }
+
+    async function loadHomeData() {
+      try {
+        // Load Trending posts
+        const trending = await getTrendingPosts();
+        renderTrending(trending);
+
+        // Load Recent posts
+        const posts = await getPosts();
+        renderRecent(posts);
+      } catch (err) {
+        console.error('Error loading homepage feeds:', err);
+        showToast('Error loading posts feed.', 'error');
+      }
+    }
+
+    async function filterPosts(category, searchQuery) {
+      const recentContainer = document.getElementById('recent-posts-container');
+      recentContainer.innerHTML = '<div class="loader-container"><div class="spinner"></div></div>';
+      
+      try {
+        const posts = await getPosts({ category, search: searchQuery });
+        renderRecent(posts);
+      } catch (err) {
+        recentContainer.innerHTML = '<div class="no-data-msg"><i class="fa-solid fa-circle-exclamation"></i><p>Failed to filter results.</p></div>';
+      }
+    }
+
+    function renderTrending(posts) {
+      const container = document.getElementById('trending-posts-container');
+      if (!posts || posts.length === 0) {
+        container.innerHTML = '<div class="no-data-msg"><i class="fa-solid fa-hourglass-empty"></i><p>No trending stories right now.</p></div>';
+        return;
+      }
+
+      container.innerHTML = posts.map(post => `
+        <div class="glass-card post-card" onclick="window.location.href='/post.html?slug=${post.slug}'" style="cursor:pointer;">
+          <div class="post-card-image" style="background-image: url('${getCover(post)}')">
+            <span class="post-card-category">${post.category}</span>
+          </div>
+          <div class="post-card-body">
+            <h3 class="post-card-title">${post.title}</h3>
+            <p class="post-card-summary">${post.summary}</p>
+            <div class="post-card-footer">
+              <div class="post-card-author">
+                <div class="post-card-author-avatar">${post.author ? post.author.name.charAt(0).toUpperCase() : 'U'}</div>
+                <span>${post.author ? post.author.name : 'Author'}</span>
+              </div>
+              <div class="post-card-stats">
+                <span><i class="fa-solid fa-eye"></i> ${post.views}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderRecent(posts) {
+      const container = document.getElementById('recent-posts-container');
+      if (!posts || posts.length === 0) {
+        container.innerHTML = '<div class="no-data-msg"><i class="fa-solid fa-face-frown"></i><p>No matching blog posts found.</p></div>';
+        return;
+      }
+
+      container.innerHTML = posts.map(post => `
+        <div class="glass-card post-card" onclick="window.location.href='/post.html?slug=${post.slug}'" style="cursor:pointer;">
+          <div class="post-card-image" style="background-image: url('${getCover(post)}')">
+            <span class="post-card-category">${post.category}</span>
+          </div>
+          <div class="post-card-body">
+            <h3 class="post-card-title">${post.title}</h3>
+            <p class="post-card-summary">${post.summary}</p>
+            <div class="post-card-footer">
+              <div class="post-card-author">
+                <div class="post-card-author-avatar">${post.author ? post.author.name.charAt(0).toUpperCase() : 'U'}</div>
+                <span>${post.author ? post.author.name : 'Author'}</span>
+              </div>
+              <div class="post-card-stats">
+                <span><i class="fa-solid fa-eye"></i> ${post.views}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+  </script>
+</body>
+</html>

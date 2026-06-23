@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Register | VibeScribe</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <!-- Navigation Bar -->
+  <nav class="navbar">
+    <div class="nav-container">
+      <!-- Managed by api.js -->
+    </div>
+  </nav>
+
+  <main class="auth-page-container">
+    <div class="glass-panel auth-form-panel">
+      
+      <div class="auth-header">
+        <h2>Join VibeScribe</h2>
+        <p>Create an account to join the discussion and post articles</p>
+      </div>
+
+      <div id="auth-alert" style="display: none;"></div>
+
+      <form id="register-form" onsubmit="handleRegisterSubmit(event)">
+        <div class="form-group">
+          <label for="name" class="form-label">Full Name</label>
+          <div class="form-input-wrapper">
+            <span class="form-input-icon"><i class="fa-solid fa-user"></i></span>
+            <input type="text" id="name" class="form-input" placeholder="John Doe" required autocomplete="name">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="email" class="form-label">Email Address</label>
+          <div class="form-input-wrapper">
+            <span class="form-input-icon"><i class="fa-solid fa-envelope"></i></span>
+            <input type="email" id="email" class="form-input" placeholder="name@domain.com" required autocomplete="email">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="password" class="form-label">Password</label>
+          <div class="form-input-wrapper">
+            <span class="form-input-icon"><i class="fa-solid fa-lock"></i></span>
+            <input type="password" id="password" class="form-input" placeholder="••••••••" required autocomplete="new-password" minlength="6">
+          </div>
+        </div>
+
+        <button type="submit" class="form-submit-btn" id="register-submit-button">
+          Create Account
+        </button>
+      </form>
+
+      <div class="auth-footer">
+        <p>Already have an account? <a href="/login.html">Sign In</a></p>
+      </div>
+
+    </div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      renderNavbar();
+    });
+
+    async function handleRegisterSubmit(event) {
+      event.preventDefault();
+      
+      const name = document.getElementById('name').value;
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      const submitBtn = document.getElementById('register-submit-button');
+
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i>Creating Account...';
+
+      try {
+        await registerAPI(name, email, password);
+        showToast('Registration successful! Logging in...');
+        
+        setTimeout(() => {
+          window.location.href = '/index.html';
+        }, 1200);
+
+      } catch (err) {
+        showToast(err.message, 'error');
+        const alertEl = document.getElementById('auth-alert');
+        alertEl.className = 'alert alert-danger';
+        alertEl.innerHTML = `<i class="fa-solid fa-circle-xmark"></i><span>${err.message}</span>`;
+        alertEl.style.display = 'flex';
+        
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = 'Create Account';
+      }
+    }
+  </script>
+</body>
+</html>

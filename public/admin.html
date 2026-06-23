@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard | VibeScribe</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <!-- Navigation Bar -->
+  <nav class="navbar">
+    <div class="nav-container">
+      <!-- Managed by api.js -->
+    </div>
+  </nav>
+
+  <main class="dashboard-container">
+    
+    <header class="dashboard-header">
+      <div class="dashboard-user-info">
+        <h2>Admin Management Panel</h2>
+        <p>Monitor metrics, manage user roles, and moderate stories or comments</p>
+      </div>
+    </header>
+
+    <!-- Stats Summary Row -->
+    <section class="stats-grid">
+      <div class="glass-panel stat-card">
+        <div class="stat-info">
+          <h3>Total Users</h3>
+          <div class="stat-number users" id="stat-total-users">0</div>
+        </div>
+        <div class="stat-icon"><i class="fa-solid fa-users"></i></div>
+      </div>
+      <div class="glass-panel stat-card">
+        <div class="stat-info">
+          <h3>Total Stories</h3>
+          <div class="stat-number posts" id="stat-total-posts">0</div>
+        </div>
+        <div class="stat-icon"><i class="fa-solid fa-book-open"></i></div>
+      </div>
+      <div class="glass-panel stat-card">
+        <div class="stat-info">
+          <h3>Total Comments</h3>
+          <div class="stat-number comments" id="stat-total-comments">0</div>
+        </div>
+        <div class="stat-icon"><i class="fa-solid fa-comments"></i></div>
+      </div>
+    </section>
+
+    <!-- Tabs Nav -->
+    <div class="dashboard-nav-tabs">
+      <button class="dashboard-tab active" data-tab="tab-users">Manage Users</button>
+      <button class="dashboard-tab" data-tab="tab-posts">Manage Stories</button>
+      <button class="dashboard-tab" data-tab="tab-comments">Moderate Comments</button>
+    </div>
+
+    <!-- TAB 1: USERS -->
+    <section id="tab-users" class="dashboard-content-section active">
+      <div class="table-wrapper">
+        <table class="glass-table">
+          <thead>
+            <tr>
+              <th>User Name</th>
+              <th>Email</th>
+              <th>Registration Date</th>
+              <th>Role</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="admin-users-tbody">
+            <tr>
+              <td colspan="5" class="no-data-msg"><div class="spinner" style="margin:0 auto;"></div></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 2: POSTS -->
+    <section id="tab-posts" class="dashboard-content-section">
+      <div class="table-wrapper">
+        <table class="glass-table">
+          <thead>
+            <tr>
+              <th>Story Title</th>
+              <th>Author</th>
+              <th>Category</th>
+              <th>Views</th>
+              <th>Published Date</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="admin-posts-tbody">
+            <tr>
+              <td colspan="6" class="no-data-msg"><div class="spinner" style="margin:0 auto;"></div></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: COMMENTS -->
+    <section id="tab-comments" class="dashboard-content-section">
+      <div class="table-wrapper">
+        <table class="glass-table">
+          <thead>
+            <tr>
+              <th>Author</th>
+              <th>Story Title</th>
+              <th>Comment Snippet</th>
+              <th>Date Posted</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="admin-comments-tbody">
+            <tr>
+              <td colspan="5" class="no-data-msg"><div class="spinner" style="margin:0 auto;"></div></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // Enforce Route Protection
+      const user = getUser();
+      if (!isAuthenticated() || !user || user.role !== 'admin') {
+        window.location.href = '/index.html';
+        return;
+      }
+
+      renderNavbar();
+      loadDashboardData();
+
+      // Configure Tab Navigation
+      const tabs = document.querySelectorAll('.dashboard-tab');
+      tabs.forEach(tab => {
+        tab.addEventListener('click', (e) => {
+          tabs.forEach(t => t.classList.remove('active'));
+          e.target.classList.add('active');
+
+          const sections = document.querySelectorAll('.dashboard-content-section');
+          sections.forEach(s => s.classList.remove('active'));
+
+          const targetId = e.target.getAttribute('data-tab');
+          document.getElementById(targetId).classList.add('active');
+        });
+      });
+    });
+
+    async function loadDashboardData() {
+      try {
+        // Load Metrics
+        const stats = await getAdminStats();
+        document.getElementById('stat-total-users').innerText = stats.totalUsers;
+        document.getElementById('stat-total-posts').innerText = stats.totalPosts;
+        document.getElementById('stat-total-comments').innerText = stats.totalComments;
+
+        // Load Tab Contents
+        await Promise.all([
+          loadUsersList(),
+          loadPostsList(),
+          loadCommentsList()
+        ]);
+
+      } catch (err) {
+        showToast('Error loading management data.', 'error');
+      }
+    }
+
+    async function loadUsersList() {
+      const tbody = document.getElementById('admin-users-tbody');
+      try {
+        const users = await getUsers();
+        const currentUser = getUser();
+
+        tbody.innerHTML = users.map(u => {
+          const dateStr = new Date(u.createdAt).toLocaleDateString();
+          const isSelf = currentUser.id === u._id;
+          
+          let roleDisplay = '';
+          if (isSelf) {
+            roleDisplay = `<span class="badge badge-admin">${u.role} (You)</span>`;
+          } else {
+            roleDisplay = `
+              <select onchange="changeUserRole('${u._id}', this.value)" class="role-select">
+                <option value="user" ${u.role === 'user' ? 'selected' : ''}>User</option>
+                <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
+              </select>
+            `;
+          }
+
+          let deleteBtn = '';
+          if (!isSelf) {
+            deleteBtn = `
+              <button onclick="adminDeleteUser('${u._id}')" class="action-btn action-btn-delete" title="Delete User">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            `;
+          }
+
+          return `
+            <tr>
+              <td><strong>${u.name}</strong></td>
+              <td>${u.email}</td>
+              <td>${dateStr}</td>
+              <td>${roleDisplay}</td>
+              <td>${deleteBtn}</td>
+            </tr>
+          `;
+        }).join('');
+      } catch (err) {
+        tbody.innerHTML = '<tr><td colspan="5" class="no-data-msg"><p>Error retrieving user accounts.</p></td></tr>';
+      }
+    }
+
+    async function loadPostsList() {
+      const tbody = document.getElementById('admin-posts-tbody');
+      try {
+        const posts = await getPosts();
+        
+        if (!posts || posts.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" class="no-data-msg"><p>No stories published yet.</p></td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = posts.map(post => {
+          const dateStr = new Date(post.createdAt).toLocaleDateString();
+          
+          return `
+            <tr>
+              <td>
+                <a href="/post.html?slug=${post.slug}" style="font-weight: 600;">${post.title}</a>
+              </td>
+              <td>${post.author ? post.author.name : 'Unknown'}</td>
+              <td><span class="post-meta-category" style="font-size: 0.75rem;">${post.category}</span></td>
+              <td>${post.views}</td>
+              <td>${dateStr}</td>
+              <td>
+                <button onclick="adminEditPost('${post._id}')" class="action-btn action-btn-edit" title="Edit Story"><i class="fa-solid fa-pen"></i></button>
+                <button onclick="adminDeletePost('${post._id}')" class="action-btn action-btn-delete" title="Delete Story"><i class="fa-solid fa-trash"></i></button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      } catch (err) {
+        tbody.innerHTML = '<tr><td colspan="6" class="no-data-msg"><p>Error retrieving stories.</p></td></tr>';
+      }
+    }
+
+    async function loadCommentsList() {
+      const tbody = document.getElementById('admin-comments-tbody');
+      try {
+        const comments = await getAdminComments();
+        
+        if (!comments || comments.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" class="no-data-msg"><p>No comments written yet.</p></td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = comments.map(c => {
+          const dateStr = new Date(c.createdAt).toLocaleDateString();
+          const postTitle = c.post ? c.post.title : 'Deleted Post';
+          const postLink = c.post ? `/post.html?slug=${c.post.slug}` : '#';
+          
+          // Truncate comment content if too long
+          const snippet = c.content.length > 50 ? `${c.content.substring(0, 50)}...` : c.content;
+
+          return `
+            <tr>
+              <td><strong>${c.author ? c.author.name : 'Unknown'}</strong></td>
+              <td><a href="${postLink}" style="font-weight:500;">${postTitle}</a></td>
+              <td title="${c.content}">${snippet}</td>
+              <td>${dateStr}</td>
+              <td>
+                <button onclick="adminDeleteComment('${c._id}')" class="action-btn action-btn-delete" title="Delete Comment">
+                  <i class="fa-solid fa-trash-can"></i>
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      } catch (err) {
+        tbody.innerHTML = '<tr><td colspan="5" class="no-data-msg"><p>Error retrieving comments feed.</p></td></tr>';
+      }
+    }
+
+    async function changeUserRole(userId, newRole) {
+      try {
+        await updateUserRole(userId, newRole);
+        showToast('User role updated successfully.');
+        await loadDashboardData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function adminDeleteUser(userId) {
+      if (!confirm('Are you sure you want to delete this user? This will delete all of their stories and comments permanently.')) return;
+      try {
+        await deleteUser(userId);
+        showToast('User account and all data deleted.');
+        await loadDashboardData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function adminEditPost(postId) {
+      window.location.href = `/edit-post.html?id=${postId}`;
+    }
+
+    async function adminDeletePost(postId) {
+      if (!confirm('Are you sure you want to delete this story? All comments under it will also be deleted.')) return;
+      try {
+        await deletePost(postId);
+        showToast('Story deleted successfully.');
+        await loadDashboardData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function adminDeleteComment(commentId) {
+      if (!confirm('Are you sure you want to delete this comment?')) return;
+      try {
+        await deleteComment(commentId);
+        showToast('Comment deleted successfully.');
+        await loadDashboardData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+  </script>
+</body>
+</html>
